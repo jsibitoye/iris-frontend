@@ -95,7 +95,7 @@
 	const loadHistory = async (assetId: number) => {
 		if (!Number.isFinite(caseId)) return;
 		const res = await AssetFlagsService.history(caseId, assetId);
-		if (asset.asset_id !== assetId) return;
+		if (asset?.asset_id !== assetId) return;
 		history = res.ok && Array.isArray(res.data) ? res.data : [];
 	};
 
