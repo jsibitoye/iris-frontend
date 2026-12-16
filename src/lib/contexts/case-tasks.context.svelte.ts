@@ -198,6 +198,28 @@ export const createCaseTasksContext = (getCaseId: () => number | null) => {
 
 		if (caseId === null) return null;
 
+		// The v2 PUT requires all three fields even when only custom attributes change.
+		// Read them from the server so we don't replay a stale title, status or assignment.
+		if (
+			body.custom_attributes !== undefined &&
+			(body.task_title === undefined ||
+				body.task_status_id === undefined ||
+				body.task_assignees_id === undefined)
+		) {
+			const { ok, error, data } = await CaseTasksService.get(caseId, id, options);
+			if (!ok || error || !data || typeof data === 'string' || getCaseId() !== caseId) return null;
+
+			const assignees = body.task_assignees_id ?? data.task_assignees_id;
+			if (!assignees) return null;
+
+			body = {
+				...body,
+				task_title: body.task_title ?? data.task_title,
+				task_status_id: body.task_status_id ?? data.task_status_id,
+				task_assignees_id: assignees
+			};
+		}
+
 		const prev = byId[id];
 		if (prev) {
 			const merged: Task = { ...prev, ...(body as Partial<Task>) };
@@ -210,14 +232,16 @@ export const createCaseTasksContext = (getCaseId: () => number | null) => {
 		}
 
 		const res = await CaseTasksService.update(caseId, id, body, options);
+		if (getCaseId() !== caseId) return null;
 
 		if (res.ok && !res.error && res.data !== null && typeof res.data !== 'string') {
 			byId[id] = res.data;
 			return res.data;
 		}
 
+		if (prev) byId[id] = prev;
 		await refresh(options);
-		return byId[id] ?? null;
+		return null;
 	};
 
 	const removeTask = async (id: CaseTaskIdentifier, options: ApiOptions = {}): Promise<boolean> => {
